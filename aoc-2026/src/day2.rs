@@ -66,3 +66,5 @@ fn part2(input: &[i8]) -> u16 {
     total += counts.into_iter().sum::<u16>() * 6;
     total
 }
+
+aoc_test!(test_day2, "../input/2026/day2.txt", 3672, 5959);
