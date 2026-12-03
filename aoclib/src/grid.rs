@@ -1,8 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::fmt::{Debug, Display};
-use std::ops::{Index, IndexMut};
+use std::ops::{Deref, Index, IndexMut};
 use bitvec::order::Lsb0;
+use bitvec::slice::BitSliceIndex;
 use crate::vec2::{Vector2, DIRECTIONS, Direction};
 use bitvec::vec::BitVec;
 
@@ -13,61 +14,56 @@ pub struct Grid<T> {
     pub width: usize,
 }
 
-impl<T: Display> Debug for Grid<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}x{} grid:\n", self.width, self.height)?;
-        for row in self.rows() {
-            for i in row {
-                write!(f, "{}", i)?;
-            }
-            write!(f, "\n")?;
-        }
-
-        Ok(())
-    }
+#[derive(Clone)]
+pub struct BitGrid {
+    pub grid: BitVec<u8, Lsb0>,
+    pub height: usize,
+    pub width: usize,
 }
 
+trait GridTrait {
+    type GridType;
+    // bitvec cannot return a &bool since it it's stored packed, it returns a type that derefs to a bool
+    type GridRef<'a>: Deref<Target = Self::GridType> where Self: 'a;
 
-impl<T> Grid<T> {
-    pub fn parse<F: Fn(char) -> T>(input: &str, func: F) -> Grid<T> {
-        let height = input.lines().count();
-        let grid: Vec<T> = input.lines().map(|l| l.chars().map(&func)).flatten().collect();
-        Grid { height, width: grid.len() / height, grid }
-    }
-    
-    pub fn from_vec(v: Vec<T>, height: usize) -> Grid<T> {
-        Grid { height, width: v.len() / height, grid: v }
-    }
-    
-    pub fn is_inside<V: PartialOrd<usize>>(&self, v: &Vector2<V>) -> bool {
-        v.x >= 0 && v.y >= 0 && v.x < self.width && v.y < self.height
+    fn grid_height(&self) -> usize;
+    fn grid_width(&self) -> usize;
+    fn grid_len(&self) -> usize;
+    unsafe fn get_unchecked(&self, index: usize) -> Self::GridRef<'_>;
+    fn grid_get(&self) -> &[Self::GridRef<'_>];
+    fn parse<F: Fn(char) -> Self::GridType>(input: &str, func: F) -> Self;
+    fn from_vec(v: Vec<Self::GridType>, height: usize) -> Self;
+
+    // default impls
+    fn is_inside<V: PartialOrd<usize>>(&self, v: &Vector2<V>) -> bool {
+        v.x >= 0 && v.y >= 0 && v.x < self.grid_width() && v.y < self.grid_height()
     }
 
     /// Calculates the array index corresponding to the vector position in the grid
-    pub fn calculate_index(&self, v: &Vector2<usize>) -> usize {
-        v.x + v.y * self.width
+    fn calculate_index(&self, v: &Vector2<usize>) -> usize {
+        v.x + v.y * self.grid_width()
     }
 
     /// Calculates the vector position in the grid from the index in the array
-    pub fn calculate_position(&self, idx: usize) -> Vector2<usize> {
-        let rem = idx % self.width;
-        Vector2::new(rem, (idx - rem) / self.width)
+    fn calculate_position(&self, idx: usize) -> Vector2<usize> {
+        let rem = idx % self.grid_width();
+        Vector2::new(rem, (idx - rem) / self.grid_width())
     }
-    
-    pub fn index_unchecked(&self, v: &Vector2<usize>) -> &T {
-        unsafe { self.grid.get_unchecked(self.calculate_index(v)) }
+
+    fn index_unchecked<'a>(&self, v: &Vector2<usize>) -> Self::GridRef<'_> {
+        unsafe { self.get_unchecked(self.calculate_index(v)) }
     }
-    
-    pub fn iter_squares(&self) -> impl Iterator<Item = (&T, Vector2<usize>)> {
-        (0..self.grid.len()).map(|idx| {
+
+    fn iter_squares(&self) -> impl Iterator<Item = (Self::GridRef<'_>, Vector2<usize>)> {
+        (0..self.grid_len()).map(|idx| {
             let v = self.calculate_position(idx);
-            (unsafe { self.grid.get_unchecked(idx) }, v)
+            (unsafe { self.get_unchecked(idx) }, v)
         })
     }
 
 
     /// returns a list of the neighbor squares directly above/below/left/right
-    pub fn neighbour_squares(&self, v: &Vector2<usize>) -> Vec<Vector2<usize>> {
+    fn neighbour_squares(&self, v: &Vector2<usize>) -> Vec<Vector2<usize>> {
         let mut neighbours = Vec::with_capacity(4);
 
         for dir in DIRECTIONS {
@@ -81,7 +77,7 @@ impl<T> Grid<T> {
     }
 
     /// returns a list of the neighbor squares that are directly above/below/left/right and the ones diagonally above/below left/right
-    pub fn adjacent_neighbour_squares(&self, v: &Vector2<usize>) -> Vec<Vector2<usize>> {
+    fn adjacent_neighbour_squares(&self, v: &Vector2<usize>) -> Vec<Vector2<usize>> {
         let mut neighbours = self.neighbour_squares(v);
         let diag_dir = [Direction::Up + Direction::Left, Direction::Up + Direction::Right, Direction::Down + Direction::Left, Direction::Down + Direction::Right];
 
@@ -96,7 +92,7 @@ impl<T> Grid<T> {
     }
 
     // returns a list off all the neighbour squares that are radius steps away.
-    pub fn neighbour_squares_radius(&self, v: &Vector2<usize>, radius: usize) -> Vec<Vector2<usize>> {
+    fn neighbour_squares_radius(&self, v: &Vector2<usize>, radius: usize) -> Vec<Vector2<usize>> {
         let mut neighbours = Vec::new();
 
         for x in 0..=radius {
@@ -131,12 +127,110 @@ impl<T> Grid<T> {
         neighbours
     }
 
-    pub fn get_row(&self, row: usize) -> &[T] {
-        &self.grid[(self.width * row)..(self.width * (row + 1))]
+    fn get_row(&self, row: usize) -> &[Self::GridRef<'_>] {
+        &self.grid_get()[(self.grid_width() * row)..(self.grid_width() * (row + 1))]
     }
 
-    pub fn rows(&self) -> impl Iterator<Item = &[T]> {
-        (0..self.height).map(move |row| self.get_row(row))
+    fn rows(&self) -> impl Iterator<Item = &[Self::GridRef<'_>]> {
+        (0..self.grid_height()).map(move |row| self.get_row(row))
+    }
+}
+
+impl<T> GridTrait for Grid<T> {
+    type GridType = T;
+    type GridRef<'a> = &'a T where Self: 'a;
+
+    fn grid_height(&self) -> usize {
+        self.height
+    }
+
+    fn grid_width(&self) -> usize {
+        self.width
+    }
+
+    fn grid_len(&self) -> usize {
+        self.grid.len()
+    }
+
+    unsafe fn get_unchecked(&self, index: usize) -> Self::GridRef<'_> {
+        self.grid.get_unchecked(index)
+    }
+
+    fn grid_get(&self) -> &[Self::GridRef<'_>] {
+        &self.grid
+    }
+
+    fn parse<F: Fn(char) -> Self::GridType>(input: &str, func: F) -> Self {
+        let height = input.lines().count();
+        let grid: Vec<T> = input.lines().map(|l| l.chars().map(&func)).flatten().collect();
+        Grid { height, width: grid.len() / height, grid }
+    }
+
+    fn from_vec(v: Vec<T>, height: usize) -> Grid<T> {
+        Grid { height, width: v.len() / height, grid: v }
+    }
+}
+
+impl GridTrait for BitGrid {
+    type GridType = bool;
+    type GridRef<'a> = <usize as BitSliceIndex>::Immut;
+
+    fn grid_height(&self) -> usize {
+        self.height
+    }
+
+    fn grid_width(&self) -> usize {
+        self.width
+    }
+
+    fn grid_len(&self) -> usize {
+        self.grid.len()
+    }
+
+    unsafe fn get_unchecked(&self, index: usize) -> Self::GridRef<'_> {
+        self.grid.get_unchecked(index)
+    }
+
+    fn grid_get(&self) -> &[Self::GridRef<'_>] {
+        self.grid.as_ref()
+    }
+
+    fn parse<F: Fn(char) -> Self::GridType>(input: &str, func: F) -> Self {
+        let height = input.lines().count();
+        let grid: BitVec<u8, Lsb0> = input.lines().map(|l| l.chars().map(&func)).flatten().collect();
+        BitGrid { height, width: grid.len() / height, grid }
+    }
+
+    fn from_vec(v: Vec<Self::GridType>, height: usize) -> Self {
+        BitGrid { height, width: v.len() / height, grid: v.into() }
+    }
+}
+
+impl<T: Display> Debug for Grid<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}x{} grid:\n", self.grid_width(), self.grid_height())?;
+        for row in self.rows() {
+            for i in row {
+                write!(f, "{}", i)?;
+            }
+            write!(f, "\n")?;
+        }
+
+        Ok(())
+    }
+}
+
+impl Debug for BitGrid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}x{} grid:\n", self.grid_width(), self.grid_height())?;
+        for row in self.rows() {
+            for i in row {
+                write!(f, "{}", if i { '#' } else { '.' })?;
+            }
+            write!(f, "\n")?;
+        }
+
+        Ok(())
     }
 }
 
