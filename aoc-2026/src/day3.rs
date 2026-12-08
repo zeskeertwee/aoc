@@ -1,5 +1,7 @@
+use std::cmp::min;
 use aoc_runner_derive::{aoc_generator, aoc};
 use aoclib::{aoc_test, grid::Grid, vec2::Vector2};
+use rayon::prelude::*;
 
 #[aoc_generator(day3)]
 fn parse_input(input: &str) -> Grid<bool> {
@@ -42,4 +44,47 @@ fn part1(grid: &Grid<bool>) -> usize {
         }).sum()
 }
 
-aoc_test!(test_day3, "../input/2026/day3.txt", 312);
+#[aoc(day3, part2)]
+fn part2(grid: &Grid<bool>) -> usize {
+    grid.rows()
+        .enumerate()
+        .par_bridge()
+        .map(|(y, row)| {
+            let x1: Vec<usize> = row.iter()
+                .enumerate()
+                .filter(|(_, v)| **v)
+                .map(|(x1, _)| x1)
+                .collect();
+
+            let mut count = 0;
+
+            // find all possible rotations of a square with this as an edge
+            for x in x1 {
+                // we assume that the point's y position is somewhere on the edge between the two 'virtual corners' of the rotated square
+                // this 'virtual' square is the square if it were rotated back to it's position with shift = 0
+                // we try out all the possible shift values that are possible for the current position
+                for shift in 0..=x {
+                    // find the virtual top left corner of the square
+                    let virtual_corner = Vector2::new(x - shift, y);
+                    // try all possible square sizes for this virtual edge that fit within the grid
+                    for square_size in (shift + 1)..min(grid.width - virtual_corner.x, grid.height - virtual_corner.y) {
+                        let bottom_y = y + square_size;
+                        let left_x = virtual_corner.x;
+                        let right_x = left_x + square_size;
+
+                        // probe all the points to see if they contain a tree
+                        if grid[&Vector2::new(right_x, y + shift)]
+                            && grid[&Vector2::new(right_x - shift, bottom_y)]
+                            && grid[&Vector2::new(left_x, bottom_y - shift)]
+                        {
+                            count += 1;
+                        }
+                    }
+                }
+            }
+
+            count
+        }).sum()
+}
+
+aoc_test!(test_day3, "../input/2026/day3.txt", 312, 1417);
