@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 use aoc_runner_derive::{aoc_generator, aoc};
 use aoclib::aoc_test;
 use fxhash::FxHashSet;
@@ -15,33 +17,35 @@ enum MicrowaveButton {
     Backspace
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct Microwave {
-    num: u16,
-    log: Vec<MicrowaveButton>
+    num: u32
+}
+
+#[derive(PartialEq, Eq, Debug)]
+struct QueueElement {
+    microwave: Microwave,
+    depth: u8
 }
 
 impl Microwave {
     fn new() -> Self {
-        Self { num: 0, log: vec![] }
+        Self { num: 0 }
     }
 
     fn apply_button(&self, button: MicrowaveButton) -> Self {
-        let mut log = self.log.clone();
-        log.push(button);
-
-        Self { log, num: match button {
-            MicrowaveButton::Append(n) => (self.num * 10) + n as u16,
-            MicrowaveButton::Multiply(n) => self.num * n as u16,
-            MicrowaveButton::Divide(n) => self.num / n as u16,
+        Self { num: match button {
+            MicrowaveButton::Append(a) => (self.num * 10) + a as u32,
+            MicrowaveButton::Multiply(n) => self.num * n as u32,
+            MicrowaveButton::Divide(n) => self.num / n as u32,
             MicrowaveButton::Replace { a, b } => {
                 if self.num == 0 {
-                    if a == 0 { b as u16 } else { 0 }
+                    if a == 0 { b as u32 } else { 0 }
                 } else {
                     // extract the number digits
                     let n_digits = self.num.ilog10() + 1;
                     let mut digits: Vec<u8> = (0..n_digits).into_iter()
-                        .map(|power| ((self.num % 10u16.pow(power + 1)) / 10u16.pow(power)) as u8)
+                        .map(|power| ((self.num % 10u32.pow(power + 1)) / 10u32.pow(power)) as u8)
                         .collect();
 
                     // replace the digits
@@ -57,19 +61,28 @@ impl Microwave {
             },
             MicrowaveButton::Octal => {
                 let mut octal_digits = Vec::with_capacity(10);
-                let mut num = self.num;
-                while num != 0 {
-                    let quotient = num / 8;
-                    let remainder = num - (quotient * 8);
-                    num = quotient;
-
-                    octal_digits.push(remainder as u8);
+                let mut quotient = self.num;
+                while quotient != 0 {
+                    octal_digits.push((quotient & 0b111) as u8);
+                    quotient >>= 3;
                 }
 
                 digits_to_num(octal_digits)
             },
             MicrowaveButton::Backspace => self.num / 10
         }}
+    }
+}
+
+impl PartialOrd for QueueElement {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        other.depth.partial_cmp(&self.depth)
+    }
+}
+
+impl Ord for QueueElement {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.depth.cmp(&self.depth)
     }
 }
 
@@ -105,27 +118,52 @@ fn parse_input(input: &str) -> Vec<MicrowaveButton> {
 
 #[aoc(day5, part1)]
 fn part1(input: &[MicrowaveButton]) -> usize {
-    let mut seen_numbers = FxHashSet::default();
-    try_all_buttons(Microwave::new(), &mut seen_numbers, input, 0, 3);
+    bfs_explore_all_states(input, 3)
+}
+
+#[aoc(day5, part2)]
+fn part2(input: &[MicrowaveButton]) -> usize {
+    bfs_explore_all_states(input, 255)
+}
+
+fn bfs_explore_all_states(buttons: &[MicrowaveButton], max_depth: u8) -> usize {
+    let mut queue: BinaryHeap<QueueElement> = BinaryHeap::with_capacity(200);
+    let mut seen_numbers: FxHashSet<u32> = FxHashSet::default();
+
+    queue.push(QueueElement {
+        microwave: Microwave::new(),
+        depth: 0
+    });
+
+    while let Some(element) = queue.pop() {
+        seen_numbers.insert(element.microwave.num);
+
+        if element.depth == max_depth {
+            continue;
+        }
+
+        for button in buttons {
+            let new_m = element.microwave.apply_button(*button);
+
+            if element.microwave.num == new_m.num || new_m.num > 9999 || seen_numbers.contains(&new_m.num) {
+                continue;
+            }
+
+            queue.push(QueueElement {
+                microwave: element.microwave.apply_button(*button),
+                depth: element.depth + 1
+            });
+        }
+    }
+
     seen_numbers.into_iter().map(|n| n as usize).sum()
 }
 
-fn try_all_buttons(m: Microwave, seen_numbers: &mut FxHashSet<u16>, buttons: &[MicrowaveButton], depth: u8, max_depth: u8) {
-    if depth == max_depth {
-        seen_numbers.insert(m.num);
-        return;
-    }
-
-    for button in buttons {
-        try_all_buttons(m.apply_button(*button), seen_numbers, buttons, depth + 1, max_depth);
-    }
-}
-
-fn digits_to_num(digits: Vec<u8>) -> u16 {
+fn digits_to_num(digits: Vec<u8>) -> u32 {
     digits.into_iter()
         .enumerate()
-        .map(|(i, digit)| (digit as u16) * 10u16.pow(i as u32))
+        .map(|(i, digit)| (digit as u32) * 10u32.pow(i as u32))
         .sum()
 }
 
-aoc_test!(test_day5, "../input/2026/day5.txt", 20946);
+aoc_test!(test_day5, "../input/2026/day5.txt", 20946, 38466243);
