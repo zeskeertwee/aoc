@@ -213,10 +213,10 @@ impl<T: Eq + Hash + Clone, C: AddAssign<C> + Add<C, Output=C> + PartialOrd + Par
 
         while let Some(element) = queue.pop() {
             for edge in self.edges.get(&element.node).unwrap() {
-                //if node_costs.contains_key(&edge.dst) {
-                //    // we already visited it
-                //    continue;
-                //}
+                if node_costs.contains_key(&edge.dst) {
+                    // we already visited it
+                    continue;
+                }
 
                 queue.push(NodeCostQueueElement {
                     node: edge.dst.clone(),
