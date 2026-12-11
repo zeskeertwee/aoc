@@ -36,7 +36,7 @@ fn part1(input: &Graph<u16, u8>) -> u16 {
     // take the first edge, and compute the distance/cost to each other node from that edge
     let node_distances_x = input.flood_fill_node_distances(edges[0]);
 
-    // find the furthest edge (opposite from node[0])
+    // find the furthest edge (opposite from edges[0])
     let furthest_edge = node_distances_x.iter()
         .max_by_key(|(_, dist)| **dist)
         .map(|(node, _)| *node)
@@ -49,17 +49,19 @@ fn part1(input: &Graph<u16, u8>) -> u16 {
         .next()
         .unwrap();
 
-    // find the node distances from those edges
-    let node_distances_y = input.flood_fill_node_distances(furthest_edge);
+    // find the node distances from an edge where the line of the 'circle' (it's not round since we have manhattan distance)
+    // is orthogonal to the line that edges[0] makes so we are left with one set of points on a line
     let node_distances_z = input.flood_fill_node_distances(third_edge);
 
-    // find the node where the distance to all 3 edges is the same (the center!)
-    // using only two edges won't work because that will give a line in the 2D graph plane,
-    // so we need a third edge to narrow the solution to a single node.
+    let middle_distance = node_distances_x.get(&furthest_edge).unwrap().clone() / 2;
+
+    // find the node where the distance to both edges is half the size of one edge of the 2D plane
+    // this works since we are not using euclidian distance, but manhattan distance
     node_distances_x.into_iter()
-        .filter(|(node, dist)| node_distances_y.get(node).unwrap() == dist && node_distances_z.get(node).unwrap() == dist)
-        .min_by_key(|(_, cost)| *cost)
+        .filter(|(_, dist)| *dist == middle_distance)
+        .filter(|(node, dist)| node_distances_z.get(node).unwrap() == dist)
         .map(|(node, _)| node)
+        .next()
         .unwrap()
 }
 
