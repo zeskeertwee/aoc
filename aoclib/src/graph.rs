@@ -1,27 +1,35 @@
 use std::cmp::{Eq, Ordering};
-use std::ops::{AddAssign, Sub, Mul};
+use std::ops::{AddAssign, Sub, Mul, Add};
 use std::hash::Hash;
 use std::collections::BinaryHeap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 // TODO: use a matrix for costs instead of hashmap
 
+#[derive(Debug)]
 pub struct Graph<T, C> {
     // src, edge
     pub edges: FxHashMap<T, Vec<Edge<T, C>>>,
     pub nodes: Vec<T>
 }
 
+#[derive(Debug)]
 pub struct Edge<T, C> {
     pub src: T,
     pub dst: T,
     pub cost: C
 }
 
+#[derive(Debug)]
 pub struct Path<T: Eq + Hash, C> {
     pub visited: FxHashSet<T>,
     pub position: T,
     pub cost: C
+}
+
+struct NodeCostQueueElement<T, C> {
+    node: T,
+    cost: C
 }
 
 impl<T: Eq + Hash, C: PartialOrd> PartialOrd for Path<T, C> {
@@ -73,6 +81,26 @@ impl<T: Clone, C: Clone> Clone for Graph<T, C> {
     }
 }
 
+impl<T, C: PartialEq> PartialEq for NodeCostQueueElement<T, C> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cost.eq(&other.cost)
+    }
+}
+
+impl<T, C: Eq> Eq for NodeCostQueueElement<T, C> {}
+
+impl<T, C: PartialOrd> PartialOrd for NodeCostQueueElement<T, C> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        other.cost.partial_cmp(&self.cost)
+    }
+}
+
+impl<T, C: Ord> Ord for NodeCostQueueElement<T, C> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.cost.cmp(&self.cost)
+    }
+}
+
 impl<T: Clone + Hash + Eq, C: Copy> Graph<T, C> {
     // Create a new graph from a list of edges that are bidirectional
     // The edges will be inserted twice for each direction.
@@ -116,7 +144,7 @@ pub fn get_all_nodes<T: Clone + Hash + Eq, C: Clone>(edges: &FxHashMap<T, Vec<Ed
     edges.keys().map(|k| k.clone()).collect()
 }
 
-impl<T: Eq + Hash + Clone, C: AddAssign<C> + PartialOrd + PartialEq + Ord + Default + Clone + Copy + Sub<Output = C> + TryFrom<usize> + Mul<Output = C>> Graph<T, C> {
+impl<T: Eq + Hash + Clone, C: AddAssign<C> + Add<C, Output=C> + PartialOrd + PartialEq + Ord + Default + Clone + Copy + Sub<Output = C> + TryFrom<usize> + Mul<Output = C>> Graph<T, C> {
     /// Finds the shortest path satisfying a condition
     pub fn bfs_find_shortest_path_length<F: Fn(&Path<T, C>, &Graph<T, C>) -> bool>(&self, cond: F) -> Option<C> {
         let mut queue: BinaryHeap<Path<T, C>> = BinaryHeap::new();
@@ -166,5 +194,38 @@ impl<T: Eq + Hash + Clone, C: AddAssign<C> + PartialOrd + PartialEq + Ord + Defa
         (max_edge_cost * if let Ok(v) = C::try_from(graph.nodes.len() - 1) {
             v
         } else { panic!() }) - cost
+    }
+
+    /// Finds the distance to each node from the given node using a flood-fill-like algorithm.
+    /// Uses BFS but does not check if a shorter path can be made, i.e. the distance returned will
+    /// be that path that uses the least edges, not the least cost. If cost is constant for all edges,
+    /// then it will return the shortest path in terms of cost.
+    pub fn flood_fill_node_distances(&self, from_node: T) -> FxHashMap<T, C> {
+        let mut node_costs = FxHashMap::default();
+        node_costs.insert(from_node.clone(), C::default());
+
+        let mut queue: BinaryHeap<NodeCostQueueElement<T, C>> = BinaryHeap::new();
+
+        queue.push(NodeCostQueueElement {
+            node: from_node,
+            cost: C::default()
+        });
+
+        while let Some(element) = queue.pop() {
+            for edge in self.edges.get(&element.node).unwrap() {
+                //if node_costs.contains_key(&edge.dst) {
+                //    // we already visited it
+                //    continue;
+                //}
+
+                queue.push(NodeCostQueueElement {
+                    node: edge.dst.clone(),
+                    cost: element.cost + edge.cost
+                });
+                node_costs.insert(edge.dst.clone(), element.cost + edge.cost);
+            }
+        }
+
+        node_costs
     }
 }
