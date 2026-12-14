@@ -1,5 +1,5 @@
 use std::fmt::{Display, Formatter};
-use std::ops::{Add, Sub, Mul};
+use std::ops::{Add, Sub, Mul, Div};
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash, Eq, PartialOrd, Ord)]
 pub struct Vector2<T> {
@@ -10,6 +10,35 @@ pub struct Vector2<T> {
 impl<T> Vector2<T> {
     pub const fn new(x: T, y: T) -> Vector2<T> {
         Vector2 { x, y }
+    }
+}
+
+impl<T: Copy> Vector2<T> {
+    pub fn convert<U>(&self) -> Vector2<U>
+    where
+        U: From<T>
+    {
+        self.apply_fn(|v| v.into())
+    }
+
+    pub fn try_convert<U>(&self) -> Result<Vector2<U>, U::Error>
+    where
+        U: TryFrom<T>
+    {
+        Ok(Vector2 {
+            x: self.x.try_into()?,
+            y: self.y.try_into()?
+        })
+    }
+
+    pub fn apply_fn<F, U>(&self, f: F) -> Vector2<U>
+    where
+        F: Fn(T) -> U
+    {
+        Vector2 {
+            x: f(self.x),
+            y: f(self.y)
+        }
     }
 }
 
@@ -42,6 +71,14 @@ impl<T: Mul<Output = T> + Copy> Mul<T> for Vector2<T> {
 
     fn mul(self, rhs: T) -> Vector2<T> {
         Vector2 { x: self.x * rhs, y: self.y * rhs }
+    }
+}
+
+impl<T: Div<Output = T> + Copy> Div<T> for Vector2<T> {
+    type Output = Vector2<T>;
+
+    fn div(self, rhs: T) -> Self::Output {
+        Vector2 { x: self.x / rhs, y: self.y / rhs }
     }
 }
 
