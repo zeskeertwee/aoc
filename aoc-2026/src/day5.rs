@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use aoc_runner_derive::{aoc_generator, aoc};
 use aoclib::aoc_test;
-use fxhash::FxHashSet;
+use rustc_hash::FxHashSet;
 
 #[derive(Copy, Clone, Debug)]
 enum MicrowaveButton {
