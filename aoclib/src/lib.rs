@@ -3,6 +3,7 @@ pub mod grid;
 pub mod mat2;
 pub mod memoizer;
 pub mod graph;
+pub mod mat3;
 
 pub use bitvec;
 

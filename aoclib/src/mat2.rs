@@ -3,7 +3,7 @@ use crate::vec2::Vector2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mat2 {
-    values: [f64; 4]
+    pub values: [f64; 4]
 }
 
 impl Mat2 {
