@@ -9,14 +9,14 @@ pub use bitvec;
 
 #[macro_export]
 macro_rules! aoc_test {
-    ($name:ident, $input:literal, $part1:literal) => {
+    ($name:ident, $input:literal, $part1:expr) => {
         #[test]
         fn $name() {
             let input = parse_input(include_str!($input).trim());
             assert_eq!(part1(&input), $part1);
         }
     };
-    ($name:ident, $input:literal, $part1:literal, $part2:literal) => {
+    ($name:ident, $input:literal, $part1:expr, $part2:expr) => {
         #[test]
         fn $name() {
             let input = parse_input(include_str!($input).trim());
