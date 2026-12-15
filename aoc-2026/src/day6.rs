@@ -64,7 +64,7 @@ fn part2(input: &Graph<u16, u8>) -> Vector2<usize> {
             coordinates.get(&3).unwrap().convert()
         ],
         [
-            Vector2::new(47.0,30.0),
+            Vector2::new(47.0, 30.0),
             Vector2::new(29.0, 59.0),
             Vector2::new(56.0, 35.0)
         ]
